@@ -267,7 +267,7 @@ sub _cron_line {
 sub _linux_workflow { '.github/workflows/linux.yml' }
 
 sub _latest_perl_version () {
-	42;
+	44;
 	}
 
 sub get_minor_version_list :Register("show the minor version list") () {
