@@ -1894,13 +1894,13 @@ sub latest_commit :Register("latest commit") ( $owner = undef, $repo = undef ) {
 =item * workflows
 
 Show a summary of the most recent GitHub action workflows. When
-output goes to a terminal, refresh the summary in place every 10
+output goes to a terminal, refresh the summary in place every 30
 seconds until all workflows have completed.
 
 =cut
 
 sub workflows :Register("show the last set of workflows") ( @args ) {
-	state $interval = 10;
+	state $interval = 30;
 	state @frames = qw(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏);
 
 	my( $string, $all_completed ) = _workflows_summary();
