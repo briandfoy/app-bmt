@@ -115,7 +115,10 @@ my %WriteMakefile = (
 	clean => { FILES => "$dist-*" },
 	);
 
+{
+no warnings qw(redefine); # script/bmt also defines App::bmt::arguments
 sub arguments { \%WriteMakefile }
+}
 
 do_it() unless caller;
 sub do_it {
