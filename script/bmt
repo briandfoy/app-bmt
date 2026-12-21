@@ -1901,17 +1901,31 @@ seconds until all workflows have completed.
 
 sub workflows :Register("show the last set of workflows") ( @args ) {
 	state $interval = 10;
+	state @frames = qw(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏);
 
 	my( $string, $all_completed ) = _workflows_summary();
 	print $string;
 
 	return '' unless -t STDOUT;
 
+	local $| = 1;
+	my $start = time;
+	my $frame = 0;
+
 	until( $all_completed ) {
-		sleep $interval;
+		my $next_check = time + $interval;
+		while( ( my $remaining = $next_check - time ) > 0 ) {
+			my $elapsed = time - $start;
+			printf "\r%s%s elapsed %d:%02d, next check in %ds",
+				clear_line(), $frames[ $frame++ % @frames ],
+				int( $elapsed / 60 ), $elapsed % 60, $remaining;
+			Time::HiRes::sleep( 0.1 );
+			}
+
 		my $lines = $string =~ tr/\n//;
 		( $string, $all_completed ) = _workflows_summary();
-		print cursor_previous_line( $lines ), clear_to_screen_end(), $string;
+		print "\r", clear_line(), cursor_previous_line( $lines ),
+			clear_to_screen_end(), $string;
 		}
 
 	return '';
