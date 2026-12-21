@@ -1549,7 +1549,7 @@ sub summary :Register("show a module summary") (@args) {
 
 	my $cpan_testers = cpan_testers();
 
-	my $github   = workflows() =~ s/^/\t/gmr;
+	my $github   = (_workflows_summary())[0] =~ s/^/\t/gmr;
 	my $appveyor = appveyor() =~ s/^/\t/gmr;
 
 	return <<~"HERE"
@@ -1893,11 +1893,31 @@ sub latest_commit :Register("latest commit") ( $owner = undef, $repo = undef ) {
 
 =item * workflows
 
-Show a summary of the most recent GitHub action workflows.
+Show a summary of the most recent GitHub action workflows. When
+output goes to a terminal, refresh the summary in place every 10
+seconds until all workflows have completed.
 
 =cut
 
 sub workflows :Register("show the last set of workflows") ( @args ) {
+	state $interval = 10;
+
+	my( $string, $all_completed ) = _workflows_summary();
+	print $string;
+
+	return '' unless -t STDOUT;
+
+	until( $all_completed ) {
+		sleep $interval;
+		my $lines = $string =~ tr/\n//;
+		( $string, $all_completed ) = _workflows_summary();
+		print cursor_previous_line( $lines ), clear_to_screen_end(), $string;
+		}
+
+	return '';
+	}
+
+sub _workflows_summary () {
 	state %colors = (
 		completed   => \&bg_green,
 		cancelled   => sub { bg_rgb(210, 180, 140) },
@@ -1914,8 +1934,10 @@ sub workflows :Register("show the last set of workflows") ( @args ) {
 		}
 
 	my $string;
+	my $all_completed = 1;
+	my $id;
 	foreach my $item ( $result->values->to_array->@* ) {
-		state $id = do {
+		$id //= do {
 			my $id = $item->{head_commit}{id};
 			$string .= "$id\n";
 			$string .= $item->{head_commit}{message} . "\n";
@@ -1924,6 +1946,7 @@ sub workflows :Register("show the last set of workflows") ( @args ) {
 		last unless $id eq $item->{head_commit}{id};
 		my( $name, $status, $conclusion ) =
 			map( { $item->{$_} // '' } qw(name status conclusion) );
+		$all_completed = 0 unless $status eq 'completed';
 
 		my $ex = $status eq 'completed' ? $conclusion : $status;
 		my $color = $colors{$ex} // $colors{'default'};
@@ -1933,7 +1956,7 @@ sub workflows :Register("show the last set of workflows") ( @args ) {
 		$string .= sprintf "%-12s %-12s\n", $name, $ex;
 		}
 
-	return $string;
+	return ( $string, $all_completed );
 	}
 
 =item * version
