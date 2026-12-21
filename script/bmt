@@ -214,37 +214,6 @@ Open the GitHub actions page.
 
 sub actions :Register("open the actions Github page") :Trace { _browser( _github_page('actions') ) }
 
-=item * adjust_appveyor
-
-Adjust the AppVeyor config for the minimum Perl configuration. The
-Ubuntu1804 image has v5.26 and the Ubuntu2004 image has v5.30. So far
-there isn't a Ubuntu2204, but that will have v5.34.
-
-This removes the images that we can't use.
-
-=cut
-
-sub _appveyor_file { '.appveyor.yml' }
-sub adjust_appveyor :Register("adjust AppVeyor config for min Perl versions") {
-	state $rc = require YAML::XS;
-
-	my $arguments = _settings();
-	my $min = substr( $arguments->{MIN_PERL_VERSION}, 0, 5 );
-	return unless $min gt '5.026';
-
-	my $target = _appveyor_file();
-	my $data = do { local( @ARGV, $/ ) = ($target); <> };
-	$data =~ s/^\h+Ubuntu1804\h*\R//m if $min gt '5.026';
-	$data =~ s/^\h+Ubuntu2004\h*\R//m if $min gt '5.030';
-	$data =~ s/^\h+Ubuntu2024\h*\R//m if $min gt '5.034';
-
-	open my $fh, '>:encoding(UTF-8)', $target;
-	print { $fh } $data;
-	close $fh;
-
-	return "";
-	}
-
 =item * adjust_linux_workflow
 
 Adjust the GitHub linux workflow:
@@ -412,59 +381,6 @@ sub all_remote :Register("configure the all remote") ( @args ) {
 
 	return "Adding $all_remote remote";
 	}
-
-=item * appveyor
-
-Open the main Appveyor page for this repo.
-
-=cut
-
-sub appveyor :Register("open the Appveyor page") {
-	state %Colors = (
-		success   => 'bg_green',
-		failure   => 'bg_red', # has this changed?
-		failed    => 'bg_red',
-		'default' => 'bg_cyan',
-		);
-
-	my $account = _appveyor_account();
-	my $repo = ( _github_owner_repo() )[-1];
-
-	state $url = sprintf "https://ci.appveyor.com/api/projects/%s/%s", $account, $repo;
-
-	require Mojo::UserAgent;
-	my $ua = Mojo::UserAgent->new;
-
-	my $tx = $ua->get(
-		$url =>
-		{ Authorization => "Bearer " . _appveyor_api_key() }
-		);
-
-	my $data = $tx->res->json;
-
-	my @jobs = grep defined, eval { $data->{build}{jobs}->@* };
-
-	if( @jobs == 0 ) {
-		return "There were no AppVeyor jobs";
-		}
-
-	my $string = join( "\n", $data->{build}->@{ qw(commitId message) } ) . "\n";
-	foreach my $job ( @jobs ) {
-		my $name = $job->{name} =~ s/\AImage:\s+//r;
-		my $status = do { no strict 'refs'; &{ $Colors{$job->{status} || 'default'} } . $job->{status} . reset_all() };
-		$string .= sprintf "%s: %s\n", $name, $status;
-		}
-
-	return $string;
-	}
-
-=item * appveyor_page
-
-Open the main Appveyor page for this repo.
-
-=cut
-
-sub appveyor_page :Register("open the Appveyor page") { _browser( _appveyor_page() ) }
 
 =item * arguments
 
@@ -1429,12 +1345,12 @@ sub null :Register("do nothing") { return '' }
 
 =item * open_all
 
-Open the Github, Gitlab, Bitbucket, and Appveyor pages all at once.
+Open the Github, Gitlab, and Bitbucket pages all at once.
 
 =cut
 
 sub open_all :Register("open Github, Gitlab, and Bitbucket in one go") ( @args ) {
-	_browser($_) for ( _gitlab_page(), _bitbucket_page(), _github_page(), _appveyor_page() );
+	_browser($_) for ( _gitlab_page(), _bitbucket_page(), _github_page() );
 	}
 
 =item * perlv
@@ -1550,7 +1466,6 @@ sub summary :Register("show a module summary") (@args) {
 	my $cpan_testers = cpan_testers();
 
 	my $github   = (_workflows_summary())[0] =~ s/^/\t/gmr;
-	my $appveyor = appveyor() =~ s/^/\t/gmr;
 
 	return <<~"HERE"
 	[$release_date] $cpan_version $name
@@ -1559,8 +1474,6 @@ sub summary :Register("show a module summary") (@args) {
 
 	GitHub:
 	$github
-	Appveyor:
-	$appveyor
 	HERE
 
 	}
@@ -1581,7 +1494,6 @@ sub update_all :Register("update many things at once") () {
 	state @actions = qw(
 		update_releaserc
 		update_release_token
-		update_appveyor
 		update_workflows
 		update_github_labels
 		create_cb
@@ -1592,35 +1504,6 @@ sub update_all :Register("update many things at once") () {
 	_combine_actions( @actions );
 
 	'Updated everything';
-	}
-
-=item * update_appveyor
-
-Grab the latest GitHub Actions from L<https://github.com/briandfoy/brians_perl_modules_appveyor_config>.
-
-=cut
-
-sub update_appveyor :Register("update to latest Appveyor config") {
-	my $url  = 'https://raw.githubusercontent.com/briandfoy/brians_perl_modules_appveyor_config/master/perl-appveyor.yml';
-	my $file = '.appveyor.yml';
-
-	say subheader( "Updating Appveyor Config" );
-
-	my( $starting_version ) = map { /(\d+)/ } `grep '^# version' $file`;
-
-	_fetch_file( $url, $file ) or return error( "Did not update $file" );
-
-	my( $latest_version ) = map { /(\d+)/ } `grep '^# version' $file`;
-	if( $starting_version eq $latest_version ) {
-		return "$file is up-to-date already";
-		}
-
-	my $string = "update $file to version $latest_version\n\n$url";
-
-	_run_git_command( 'add', $file );
-	_run_git_command( 'commit', '-m', $string, $file );
-
-	return "Updated $file to version from $starting_version to $latest_version";
 	}
 
 =item * update_bmt
@@ -2028,18 +1911,6 @@ sub _abstract_from ( $file = _settings()->{ABSTRACT_FROM} ) {
 	while( <$fh> ) { next unless /\S/; chomp($abstract = $_); last; }
 
 	$abstract;
-	}
-
-sub _appveyor_account ( @args ) {
-	$ENV{APPVEYOR_ACCOUNT} // 'briandfoy';
-	}
-
-sub _appveyor_api_key ( @args ) {
-	$ENV{APPVEYOR_API_KEY};
-	}
-
-sub _appveyor_page ( @args ) {
-	sprintf "https://ci.appveyor.com/project/%s/%s", _github_owner_repo();
 	}
 
 sub _big_json ( $data ) {

@@ -63,11 +63,9 @@ see what it can do:
 
 	% bmt help
 	actions                   open the actions Github page
-	adjust_appveyor           adjust AppVeyor config for min Perl versions
 	adjust_linux_workflow     adjust linux workflow perl versions
 	all_remote                configure the all remote
-	appveyor                  open the Appveyor page
-	appveyor_page             open the Appveyor page
+	arguments                 Show the arguments for WriteMakefile
 	...
 
 Instead of tracking this out of band, things get into this list because
@@ -105,7 +103,6 @@ them into a single command:
 		state @actions = qw(
 			update_releaserc
 			update_release_token
-			update_appveyor
 			update_workflows
 			update_github_labels
 			create_cb
