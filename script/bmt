@@ -806,6 +806,43 @@ sub create_repos :Register("create GitHub, Bitbucket, and Gitlab in one go") ( $
 	all_remote();
 	}
 
+=item * delete_caches [PLATFORM ...]
+
+Delete the GitHub Actions caches for the workflows for each PLATFORM,
+which can be C<linux>, C<macos>, or C<windows>. This warns about and
+ignores anything else. With no arguments, delete the caches for all three.
+
+GitHub does not connect a cache to its workflow, so this selects the
+caches whose keys start with the platform name, such as C<Linux->.
+
+=cut
+
+sub delete_caches :Register("delete the GitHub workflow caches") ( @platforms ) {
+	state @known = qw(linux macos windows);
+	@platforms = @known unless @platforms;
+
+	my @wanted;
+	foreach my $platform ( @platforms ) {
+		if( grep { $_ eq lc $platform } @known ) { push @wanted, lc $platform }
+		else { warn "Ignoring unknown platform <$platform>\n" }
+		}
+	return 'No caches to delete' unless @wanted;
+
+	my $pattern = join '|', @wanted;
+	my $deleted = 0;
+	foreach my $cache ( grep { $_->{key} =~ m/\A(?:$pattern)-/i } _action_caches() ) {
+		my $result = _ghojo()->clear_action_cache_by_id( _github_owner_repo(), $cache->{id} );
+		if( $result->is_error ) {
+			say error( "Could not delete $cache->{key}: " . $result->message );
+			next;
+			}
+		$deleted++;
+		say info( "Deleted $cache->{key} ($cache->{ref})" );
+		}
+
+	return "Deleted $deleted caches";
+	}
+
 =item * deps
 
 Output the dependency chain.
@@ -1911,6 +1948,34 @@ sub _abstract_from ( $file = _settings()->{ABSTRACT_FROM} ) {
 	while( <$fh> ) { next unless /\S/; chomp($abstract = $_); last; }
 
 	$abstract;
+	}
+
+=item * _action_caches
+
+Return the list of all the GitHub Actions caches for this repo.
+
+=cut
+
+sub _action_caches () {
+	my( $owner, $repo ) = _github_owner_repo();
+	my $per_page = 100;
+
+	my @caches;
+	my $page = 1;
+	while( 1 ) {
+		my $result = _ghojo()->get_single_resource(
+			endpoint        => '/repos/:owner/:repo/actions/caches',
+			endpoint_params => { owner => $owner, repo => $repo },
+			query_params    => { per_page => $per_page, page => $page++ },
+			);
+		die "Error fetching caches: " . $result->message . "\n" if $result->is_error;
+
+		my @found = $result->single_value->{actions_caches}->@*;
+		push @caches, @found;
+		last if @found < $per_page;
+		}
+
+	return @caches;
 	}
 
 sub _big_json ( $data ) {
