@@ -732,7 +732,7 @@ sub create_bitbucket ( @args ) {
 
 	return do {
 		if( $tx->result->is_success ) { "Created Bitbucket repo <$user/$adjusted_repo>" }
-		else { warn "Could not create Bitbucket repo\n" . $tx->req->to_string . "\n" . $tx->res->to_string . "\n"; '' }
+		else { warn 'Bitbucket: ' . _response_error( $tx->result ) . "\n"; '' }
 		};
 	}
 
@@ -753,8 +753,7 @@ sub create_codeberg ( @args ) {
 
 	return do {
 		if( $tx->result->is_success ) { "Created Codeberg repo <$repo_name>" }
-		elsif( $tx->result->code eq '409' ) { warn "Codeberg repo already exists\n"; '' }
-		else { warn "Could not create Codeberg repo\n" . $tx->res->to_string . "\n"; '' }
+		else { warn 'Codeberg: ' . _response_error( $tx->result ) . "\n"; '' }
 		};
 	}
 
@@ -769,7 +768,8 @@ sub create_github ( $description = 'An undescribed module' ) {
 		return "Created repo <$repo>";
 		}
 	else {
-		die "Counld not create repo <$repo>: " . dumper($rc);
+		my $tx = $rc->extras->{tx};
+		die 'GitHub: ' . ( $tx ? _response_error( $tx->result ) : $rc->message ) . "\n";
 		}
 	}
 
@@ -791,7 +791,7 @@ sub create_gitlab ( @args ) {
 
 	return do {
 		if( $tx->result->is_success ) { "Created Gitlab repo <$repo_name>" }
-		else { warn "Could not create Gitlab repo\n" . $tx->req->to_string . "\n" . $tx->res->to_string . "\n"; '' }
+		else { warn 'Gitlab: ' . _response_error( $tx->result ) . "\n"; '' }
 		};
 	}
 
@@ -2525,6 +2525,40 @@ Returns true if the git URL is actually a repo.
 sub _repo_exists ( $url ) {
 	my $output = _capture_command( "git ls-remote $url 2>&1" );
 	$output =~ m/\A[a-h0-9]{40}\s+HEAD\R/;
+	}
+
+=item * _response_error( RESPONSE )
+
+Return the error message from a Bitbucket, Codeberg, GitHub, or Gitlab
+API response, or the HTTP status if there isn't a message.
+
+=cut
+
+sub _response_error ( $res ) {
+	my $json = $res->json;
+	$json = {} unless ref $json eq 'HASH';
+
+	my $message = $json->{message} // $json->{error_description} // $json->{error};
+
+	# Bitbucket: { error => { message => '...' } }
+	$message = $message->{message} if ref $message eq 'HASH' and exists $message->{message};
+
+	# Gitlab: { message => { name => [ 'has already been taken' ] } }
+	if( ref $message eq 'HASH' ) {
+		my %fields = $message->%*;
+		$message = join '; ', map {
+			join ' ', $_, ref $fields{$_} eq 'ARRAY' ? join( ', ', $fields{$_}->@* ) : $fields{$_}
+			} sort keys %fields;
+		}
+
+	# GitHub: { message => '...', errors => [ { message => '...' } ] }
+	if( ref $json->{errors} eq 'ARRAY' ) {
+		$message = join ': ', grep { length } $message,
+			map { ref $_ eq 'HASH' ? $_->{message} : $_ } $json->{errors}->@*;
+		}
+
+	return $message if length $message;
+	return join ' ', $res->code, $res->message // $res->default_message;
 	}
 
 =item * _run_command( LIST )
