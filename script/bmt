@@ -4,12 +4,12 @@ use v5.36;
 use warnings;
 use open qw(:std :utf8);
 
-our $VERSION = '1.005';
-
 use lib qw(/Users/brian/Dev/bmt/lib /Users/brian/Dev/ghojo/lib);
 use App::bmt;
 
 package App::bmt;
+
+our $VERSION = '1.005';
 
 use experimental qw(builtin);
 use builtin qw(trim);
@@ -190,7 +190,7 @@ sub run ( @args ) {
 		exit EX_COMMAND_DISABLED;
 		}
 	elsif( exists $Commands{$command} ) {
-		my $output = $Commands{$command}->[0]( @cmd_args );
+		my $output = __PACKAGE__->can($command)->( @cmd_args );
 		say info( $output ) unless 0 == ( length($output) // 0 );
 		}
 	else {
@@ -259,7 +259,7 @@ sub get_minor_version_list :Register("show the minor version list") () {
 	debug( "min minor: $min_minor" );
 	debug( "versions: @versions " );
 
-	return @versions;
+	return wantarray ? @versions : "@versions";
 	}
 
 sub adjust_linux_workflow :Register("adjust linux workflow perl versions") ( %args ) {
@@ -417,7 +417,7 @@ sub bump :Register("bump the version if needed") {
 		return "module version is higher than CPAN version already";
 		}
 
-	my %changed_before = map { chomp; $_ => 1 } `git diff --name-only`;
+	my %changed_before = map { chomp; $_ => 1 } `git diff --name-only HEAD`;
 	if( keys %changed_before ) {
 		return "repo is dirty. stopping.";
 		}
@@ -452,7 +452,7 @@ sub cff :Register("create or update the CITATION.cff file") {
 	state $rc = require YAML::XS;
 
 	state %licenses = qw(
-		artistic2 Artistic-2.0
+		artistic_2 Artistic-2.0
 		);
 
 	my $settings = _settings();
@@ -567,9 +567,11 @@ sub complete :Register("output a completion script for complete") ( $file = '~/.
 		#/usr/bin/env bash
 		complete -W "@{ [ sort keys %Commands ]}" bmt
 		HERE
-	close $fh;
+	close $fh unless $file eq '-';
 
-	return <<~"HERE" unless $file eq '-';
+	return '' if $file eq '-';
+
+	return <<~"HERE";
 		# Add this to your .bash_profile:
 
 		BMT_COMPLETE=$file
@@ -617,20 +619,22 @@ sub _cpan_testers_json ( $release = undef ) {
 	return $data;
 	}
 
-sub cpan_testers :Register("show Testers result for the latest version") ( $release = undef ) {
-	my $data = _cpan_testers_json($release);
-
-	say info( _dist_name() . ' ' . ( $release // _latest_release_version() ) );
-
+sub _cpan_testers_tally ( $data ) {
 	my $results = _classify( 'grade', $data );
-	printf "%s / %s / %s\n",
+	sprintf "%s / %s / %s",
 		text_green() . (sprintf '%3s', $results->{pass} // '-') . reset_all(),
 		text_red()   . (sprintf '%3s', $results->{fail} // '-') . reset_all(),
 		text_cyan()  . (sprintf '%3s', $results->{na}   // '-') . reset_all();
+	}
+
+sub cpan_testers :Register("show Testers result for the latest version") ( $release = undef ) {
+	my $data = _cpan_testers_json($release);
+
+	my $string = _dist_name() . ' ' . ( $release // _latest_release_version() ) . "\n";
+	$string .= _cpan_testers_tally( $data ) . "\n";
 
 	my @records;
 	foreach my $entry ( $data->@* ) {
-		state $rc = print "\n";
 		next unless $entry->{grade} eq 'fail';
 
 		push @records, [
@@ -647,9 +651,12 @@ sub cpan_testers :Register("show Testers result for the latest version") ( $rele
 		$a->[2] cmp $b->[2]
 		} @records;
 
+	$string .= "\n" if @records;
 	foreach my $entry ( @records ) {
-		printf "%s %-10s %5s   %s\n", $entry->@*
+		$string .= sprintf "%s %-10s %5s   %s\n", $entry->@*;
 		}
+
+	return $string;
 	}
 
 sub cpan_testers_matrix :Register("show Testers results as a matrix") ( $release = undef ) {
@@ -1062,10 +1069,10 @@ sub _labels_set {
 		_meta => {
 			prefix => 'Platform',
 			},
-		macos   => ['1d76db', 'improve a feature that already exists'],
-		linux   => ['1d76db', 'add a feature that does not exist'],
-		windows => ['1d76db', 'an existing feature does not work'],
-		other   => ['1d76db', 'an existing test is broken'],
+		macos   => ['1d76db', 'specific to macOS'],
+		linux   => ['1d76db', 'specific to Linux'],
+		windows => ['1d76db', 'specific to Windows'],
+		other   => ['1d76db', 'specific to another platform'],
 		);
 
 	state %status_labels = (
@@ -1130,7 +1137,7 @@ sub _get_labels {
 sub show_github_labels :Register("show the current GitHub labels") {
 	foreach my $label ( sort { lc($a->name) cmp lc($b->name) } _get_labels() ) {
 		my( $r, $g, $b ) = map { hex($_) } $label->color =~ m/(..)(..)(..)/;
-		say bg_rgb($r, $b, $g ), "   ", reset_all(), " ", $label->name, " - ", $label->description // '';
+		say bg_rgb($r, $g, $b ), "   ", reset_all(), " ", $label->name, " - ", $label->description // '';
 		}
 	}
 
@@ -1434,7 +1441,7 @@ sub releases :Register("show the recent release history") ( @args ) {
 		state $count = 0;
 		next unless ref $release;
 		last if $count++ > 10;
-		$string .= sprintf "%15s   %-10s  %s\n", cpan_testers($release->[0]), $release->@*;
+		$string .= sprintf "%15s   %-10s  %s\n", _cpan_testers_tally( _cpan_testers_json( $release->[0] ) ), $release->@*;
 		}
 
 	return $string;
@@ -1556,15 +1563,16 @@ sub update_bmt :Register("update the modules this tool needs") () {
 			or die "Could not open " . __FILE__ . ": $!\n";
 		while( <$fh> ) {
 			next unless m/
-				(?-x:require) \s+
+				(?: \A \s* (?-i:use) | (?-x:require) ) \s+
 				(?<module>
-					[A-Z][A-Z0-9_]*
+					(?-i:[A-Z])[A-Z0-9_]*
 					(?: \:\:[A-Z][A-Z0-9_]* )*
 				)
 				/ix;
 			push @found, $+{module};
 			}
-		sort @found;
+		state %skip = map { $_, 1 } qw(App::bmt B Ghojo); # not installable from CPAN
+		sort grep { ! $skip{$_} } @found;
 		};
 
 	state $rc = require App::Cpan;
@@ -1900,7 +1908,7 @@ Show the bmt version.
 =cut
 
 sub version :Register("show the bmt version") {
-	return basename($0) . " version " . App::bmt->VERSION . " using Perl " . $^V
+	return basename($0) . " version " . __PACKAGE__->VERSION . " using Perl " . $^V
 	}
 
 =item * versions
@@ -2353,7 +2361,7 @@ sub _is_valid_package ( $package ) {
 sub _latest_release {
 	my @releases =
 		map { my @p = split; $p[-1] =~ s/.*release-//; \@p }
-		`git for-each-ref --format='%(committerdate:short) %(refname)' refs/tags`;
+		`git for-each-ref --format='%(committerdate:short) %(refname)' 'refs/tags/release-*'`;
 	return {} unless @releases;
 	my %hash;
 	@hash{ qw( date version ) } = $releases[-1]->@*;
@@ -2385,7 +2393,7 @@ sub _license_for ( $dist ) {
 sub _line_from ( $file ) {
 	open my $fh, '<:encoding(UTF-8)', $file;
 	chomp( my $line = <$fh> );
-	say "LINE: $_";
+	debug( "LINE: $line" );
 	return $line;
 	}
 
@@ -2470,7 +2478,7 @@ sub _open_darwin :Trace ( $url ) { system 'open', '-a', 'Safari', $url }
 
 sub _orc_id {
 	state $filename = catfile( $ENV{HOME}, '.orc_id' );
-	say "FILE: $filename";
+	debug( "FILE: $filename" );
 	_line_from($filename);
 	}
 
