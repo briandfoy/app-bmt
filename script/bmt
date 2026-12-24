@@ -443,13 +443,40 @@ sub bump :Register("bump the version if needed") {
 
 Create or update a CITATION.cff file.
 
+This gets the authors from F<~/.orc.yaml>. If that file doesn't exist,
+or has no authors, this shows an example and does nothing else.
+
 https://github.com/citation-file-format/citation-file-format/blob/main/README.md
 
 =cut
 
+sub _orc_config () {
+	state $rc = require YAML::XS;
+	my $file = catfile( $ENV{HOME}, '.orc.yaml' );
+	return {} unless -e $file;
+	YAML::XS::LoadFile($file) // {};
+	}
+
+sub _orc_help () {
+	return <<~'HERE';
+		Skipping CITATION.cff because ~/.orc.yaml is missing or has no authors.
+		Create that file with the authors to cite:
+
+		authors:
+		  - family-names: Lastname
+		    given-names: Firstname
+		    orcid: https://orcid.org/0000-0000-0000-0000
+		    email: you@example.com
+		    alias: your_github_name
+		HERE
+	}
+
 sub cff :Register("create or update the CITATION.cff file") {
 	state $filename = 'CITATION.cff';
 	state $rc = require YAML::XS;
+
+	my $authors = _orc_config()->{authors};
+	return _orc_help() unless $authors;
 
 	state %licenses = qw(
 		artistic_2 Artistic-2.0
@@ -478,14 +505,7 @@ sub cff :Register("create or update the CITATION.cff file") {
 
 # repository-artifact
 
-	$data->{'authors'}         //= [ {
-		"family-names" => 'foy',
-		"given-names"  => 'brian d',
-		"orcid"        => _orc_id(),
-		"email"        => 'briandfoy@pobox.com',
-		"alias"        => "briandfoy"
-		}
-		];
+	$data->{'authors'}         //= $authors;
 
 	$data->{message} //= 'The GitHub page for this module provides formatted citations';
 
@@ -2390,13 +2410,6 @@ sub _license_for ( $dist ) {
 	$Seen->{$dist} = join ', ', _metacpan()->release($dist)->{data}{license}->@*;
 	}
 
-sub _line_from ( $file ) {
-	open my $fh, '<:encoding(UTF-8)', $file;
-	chomp( my $line = <$fh> );
-	debug( "LINE: $line" );
-	return $line;
-	}
-
 =item * _main_module
 
 Return the name of the main module
@@ -2471,16 +2484,6 @@ Open a URL in Safari
 =cut
 
 sub _open_darwin :Trace ( $url ) { system 'open', '-a', 'Safari', $url }
-
-=item _orc_id
-
-=cut
-
-sub _orc_id {
-	state $filename = catfile( $ENV{HOME}, '.orc_id' );
-	debug( "FILE: $filename" );
-	_line_from($filename);
-	}
 
 =item * _releases
 
