@@ -6,3 +6,5 @@ MANIFEST.SKIP
 README.md
 script/bmt
 SECURITY.md
+t/compile.t
+t/load.t

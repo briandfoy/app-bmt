@@ -4,7 +4,7 @@ our $VERSION = '1.003';
 
 =head1 NAME
 
-App::bmt - brian's module too
+App::bmt - brian's module tool
 
 =head1 SYNOPSIS
 

@@ -4,7 +4,7 @@ use warnings;
 
 =encoding utf8
 
-=head1 The build file for App::Module::Lister
+=head1 The build file for App::bmt
 
 This build file is a modulino; it works as both a build script and
 a module.
@@ -85,6 +85,8 @@ my %WriteMakefile = (
 
 	'PREREQ_PM'     => {
 		'Antsy'                                => '0.908',
+		'Cpanel::JSON::XS'                     => '0',
+		'Distribution::Cooker'                 => '0',
 		'Hash::AsObject'                       => '0',
 #		'Ghojo'                                => '0', # Not on CPAN
 		'Log::Log4perl'                        => '0',
@@ -93,6 +95,7 @@ my %WriteMakefile = (
 		'Module::Extract::VERSION'             => '0',
 		'Mojo::UserAgent'                      => '0',
 		'Mojo::Util'                           => '0',
+		'Mojolicious'                          => '9.34',
 		'Text::Fuzzy'                          => '0',
 		'YAML::XS'                             => '0',
 		},
