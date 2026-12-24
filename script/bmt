@@ -725,7 +725,7 @@ sub create_bitbucket ( @args ) {
 
 	return do {
 		if( $tx->result->is_success ) { "Created Bitbucket repo <$user/$adjusted_repo>" }
-		else { "Could not create Bitbucket repo\n" . $tx->req->to_string . "\n" . $tx->res->to_string }
+		else { warn "Could not create Bitbucket repo\n" . $tx->req->to_string . "\n" . $tx->res->to_string . "\n"; '' }
 		};
 	}
 
@@ -746,8 +746,8 @@ sub create_codeberg ( @args ) {
 
 	return do {
 		if( $tx->result->is_success ) { "Created Codeberg repo <$repo_name>" }
-		elsif( $tx->result->code eq '409' ) { "Codeberg repo already exists" }
-		else { "Could not create Codeberg repo\n" . $tx->res->to_string }
+		elsif( $tx->result->code eq '409' ) { warn "Codeberg repo already exists\n"; '' }
+		else { warn "Could not create Codeberg repo\n" . $tx->res->to_string . "\n"; '' }
 		};
 	}
 
@@ -784,7 +784,7 @@ sub create_gitlab ( @args ) {
 
 	return do {
 		if( $tx->result->is_success ) { "Created Gitlab repo <$repo_name>" }
-		else { "Could not create Gitlab repo\n" . $tx->req->to_string . "\n" . $tx->res->to_string }
+		else { warn "Could not create Gitlab repo\n" . $tx->req->to_string . "\n" . $tx->res->to_string . "\n"; '' }
 		};
 	}
 
