@@ -2629,7 +2629,7 @@ sub _version {
 	my $version = Module::Extract::VERSION->parse_version_safely( $version_from );
 	}
 
-=itme * _zenodo_page
+=item * _zenodo_page
 
 Construct the Zenodo page URL from the repo owner and name
 
